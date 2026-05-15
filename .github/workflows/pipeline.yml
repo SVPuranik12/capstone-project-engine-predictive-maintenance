@@ -1,0 +1,59 @@
+name: Engine Predictive Maintenance Pipeline
+
+on:
+  push:
+    branches:
+      - main  # Automatically triggers on push to the main branch
+  
+jobs:
+  dataset-registration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Dependencies
+        run: pip install -r predictive_maintenance_project/requirements.txt
+      - name: Upload Dataset to Hugging Face Hub
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: python predictive_maintenance_project/model_building/data_registration.py
+
+  data-preparation:
+    needs: dataset-registration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Dependencies
+        run: pip install -r predictive_maintenance_project/requirements.txt
+      - name: Run Data Preparation
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: python predictive_maintenance_project/model_building/data_preparation.py
+
+
+  model-traning:
+    needs: data-preparation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Dependencies
+        run: pip install -r predictive_maintenance_project/requirements.txt
+      - name: Start MLflow Server
+        run: |
+          nohup mlflow ui --host 0.0.0.0 --port 5000 &  # Run MLflow UI in the background
+          sleep 5  # Wait for a moment to let the server start
+      - name: Model Building
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: python predictive_maintenance_project/model_building/model_training.py
+
+  model-deployment-hosting:
+    runs-on: ubuntu-latest
+    needs: [model-traning,data-preparation,dataset-registration]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Dependencies
+        run: pip install -r predictive_maintenance_project/requirements.txt
+      - name: Push files to Frontend Hugging Face Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: python predictive_maintenance_project/model_hosting/model_hosting.py
